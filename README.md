@@ -52,6 +52,12 @@ On shutdown (`docker stop` or Ctrl-C), the collector stops receiving MQTT messag
 
 Without a volume, this file survives a restart of the container, but not its recreation, for example on an update.
 
+## Restart after a lost broker connection
+
+If the connection to the MQTT broker fails for 10 minutes, the collector stops with exit code 1. A restart of the container can repair errors that a retry cannot, for example a broker name that the container no longer resolves. Before it stops, the collector saves its queue for the next start.
+
+The collector does not start again by itself. Run the container with a restart policy, for example `restart: unless-stopped` as in `compose.yml`. If the broker is still unreachable after the restart, the collector stops again after 10 minutes.
+
 ## Development
 
 For development you need a recent Ruby setup. On a Mac, I recommend [rbenv](https://github.com/rbenv/rbenv).

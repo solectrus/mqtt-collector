@@ -61,6 +61,55 @@ describe Loop do
       end
     end
 
+    context 'when the connection to the broker fails' do
+      let(:loop) { described_class.new(config:, retry_wait: 0, max_disconnect: 10) }
+
+      before do
+        allow(loop).to receive_messages(influx_push: fake_influx_push, sleep: nil)
+      end
+
+      context 'when the broker stays unreachable' do
+        before do
+          allow(MQTT::Client).to receive(:connect).and_raise(SocketError, 'getaddrinfo(3): Name does not resolve')
+          allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC).and_return(0, 5, 10)
+        end
+
+        it 'gives up after max_disconnect seconds and keeps the unwritten batches' do
+          expect { loop.start }.to raise_error(Loop::BrokerUnreachable)
+
+          expect(MQTT::Client).to have_received(:connect).exactly(3).times
+          expect(logger.error_messages).to include(
+            /Name does not resolve, no connection to MQTT broker for 10 seconds - exiting/,
+          )
+          expect(fake_influx_push).to have_received(:shutdown)
+          expect(fake_influx_push).to have_received(:unwritten_batches)
+        end
+      end
+
+      context 'when the broker connects in between' do
+        before do
+          client = instance_double(MQTT::Client, subscribe: nil, disconnect: nil)
+          allow(client).to receive(:get).and_raise(MQTT::ProtocolException, 'Failed to read byte from socket')
+          attempts = 0
+          allow(MQTT::Client).to receive(:connect) do
+            attempts += 1
+            raise Errno::ECONNREFUSED unless attempts == 2
+
+            client
+          end
+
+          # Without the reset by the connection, the error at 20 would end it
+          allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC).and_return(0, 20, 25, 30)
+        end
+
+        it 'counts the time from the first failure after the connection' do
+          expect { loop.start }.to raise_error(Loop::BrokerUnreachable)
+
+          expect(MQTT::Client).to have_received(:connect).exactly(4).times
+        end
+      end
+    end
+
     context 'when interrupted' do
       before do
         allow(loop).to receive(:influx_push).and_return(fake_influx_push)

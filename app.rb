@@ -49,4 +49,9 @@ if mapper.virtual_mappings.any?
   logger.info "\n"
 end
 
-Loop.new(config:).start
+begin
+  Loop.new(config:).start
+rescue Loop::BrokerUnreachable
+  # Already logged. The exit code tells Docker that the collector failed.
+  exit 1
+end

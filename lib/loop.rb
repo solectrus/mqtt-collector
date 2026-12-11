@@ -9,16 +9,22 @@ class Loop
 
   def_delegators :config, :logger
 
-  def initialize(config:, retry_wait: 5, max_count: nil, max_wait: 12)
+  # Raised when the connection to the broker failed for max_disconnect
+  # seconds. A restart of the container can repair what a retry cannot, for
+  # example a broker name that the container no longer resolves.
+  class BrokerUnreachable < StandardError; end
+
+  def initialize(config:, retry_wait: 5, max_count: nil, max_wait: 12, max_disconnect: 600)
     @config = config
     @max_count = max_count
     @retry_wait = retry_wait
     @max_wait = max_wait
+    @max_disconnect = max_disconnect
     @influx_push = InfluxPush.new(config:)
     @mapper = Mapper.new(config:)
   end
 
-  attr_reader :config, :max_count, :retry_wait, :max_wait
+  attr_reader :config, :max_count, :retry_wait, :max_wait, :max_disconnect
 
   def start
     # Batches that did not reach InfluxDB before the last shutdown go first
@@ -89,6 +95,14 @@ class Loop
       receive_messages(client)
     end
   rescue MQTT::ProtocolException, StandardError => e
+    # Ends the receive thread instead of a retry. Joining that thread raises
+    # the error in the main thread.
+    if disconnected_too_long?
+      logger.error "#{Time.now}: #{e}, no connection to MQTT broker for " \
+                   "#{max_disconnect} seconds - exiting, so Docker can restart the container"
+      raise BrokerUnreachable
+    end
+
     logger.error "#{Time.now}: #{e}, will retry again in #{retry_wait} seconds..."
 
     sleep(retry_wait)
@@ -108,9 +122,24 @@ class Loop
     # otherwise, and a topic that rarely publishes leaves no other sign that
     # the broker is reachable again.
     logger.info "#{Time.now}: Connected to MQTT broker"
+    @disconnected_since = nil
     yield client
   ensure
     disconnect(client)
+  end
+
+  # The time counts from the first failure after the last connection, so an
+  # outage of the broker ends the collector only once it lasts that long
+  def disconnected_too_long?
+    now = monotonic_time
+    @disconnected_since ||= now
+
+    now - @disconnected_since >= max_disconnect
+  end
+
+  # Not affected by a change of the system clock, unlike Time.now
+  def monotonic_time
+    Process.clock_gettime(Process::CLOCK_MONOTONIC)
   end
 
   # A connection that is already broken can refuse the disconnect as well,
