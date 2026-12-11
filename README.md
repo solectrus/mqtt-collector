@@ -48,9 +48,9 @@ A batch that InfluxDB refuses outright is dropped instead of retried, because se
 
 The queue holds at most 100,000 batches - more than a day at one message per second. Beyond that, the oldest batch makes room for the newest one, so a very long outage costs the beginning of the backlog instead of the whole container.
 
-On shutdown (`docker stop` or Ctrl-C), the collector stops receiving MQTT messages first and then gives the queue up to 5 seconds to reach InfluxDB. That limit stays below the 10 seconds Docker allows before it kills the container. If InfluxDB is still unreachable when the time is up, the log says how many batches were lost.
+On shutdown (`docker stop` or Ctrl-C), the collector stops receiving MQTT messages first and then gives the queue up to 5 seconds to reach InfluxDB. That limit stays below the 10 seconds Docker allows before it kills the container. If InfluxDB is still unreachable when the time is up, the collector saves the remaining batches to `data/buffer.jsonl` and writes them after the next start.
 
-Note: this in-memory queue is lost if the container is restarted while InfluxDB is still unreachable.
+Without a volume, this file survives a restart of the container, but not its recreation, for example on an update.
 
 ## Development
 
