@@ -1,3 +1,4 @@
+require 'securerandom'
 require 'mqtt'
 require 'influxdb-client'
 require 'influx_push'
