@@ -82,5 +82,5 @@ bundle exec rubocop
 
 ## License
 
-Copyright (c) 2023-2026 Georg Ledermann <georg@ledermann.dev> and contributors.\
+Copyright (c) 2023-2027 Georg Ledermann <georg@ledermann.dev> and contributors.\
 Inspired by code provided by Sebastian Löb (@loebse) and Michael Heß (@GrimmiMeloni)

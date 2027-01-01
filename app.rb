@@ -17,7 +17,7 @@ logger.info 'MQTT collector for SOLECTRUS, ' \
               "Version #{AppVersion.current || '<unknown>'}, " \
               "built at #{ENV.fetch('BUILDTIME', '<unknown>')}"
 logger.info 'https://github.com/solectrus/mqtt-collector'
-logger.info 'Copyright (c) 2023-2026 Georg Ledermann and contributors, released under the MIT License'
+logger.info 'Copyright (c) 2023-2027 Georg Ledermann and contributors, released under the MIT License'
 logger.info "\n"
 
 config = Config.new(ENV, logger:)
